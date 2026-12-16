@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08090c" />
+  <title>osu! vkb</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main id="touch-pad" class="touch-pad" aria-label="osu! std 2-key touch surface">
+    <div id="visual-feedback" class="visual-feedback">
+      <div id="glow-k1" class="key-glow key-glow-k1"></div>
+      <div id="glow-k2" class="key-glow key-glow-k2"></div>
+      <div class="key-indicators">
+        <div id="ind-k1" class="key-pill"><span class="key-label">K1</span><span class="key-code">Z</span></div>
+        <div id="ind-k2" class="key-pill"><span class="key-label">K2</span><span class="key-code">X</span></div>
+      </div>
+    </div>
+
+    <header class="status-bar" aria-hidden="true">
+      <div class="status-left">
+        <span id="conn-dot" class="conn-dot"></span>
+        <span id="conn-text">CONNECTING</span>
+      </div>
+      <div class="status-metrics">
+        <span id="rtt-text">RTT -- ms</span>
+        <span class="sep">|</span>
+        <span id="kps-text">0 KPS</span>
+      </div>
+      <div class="corner-spacer"></div>
+    </header>
+
+    <div id="settings-trigger" class="settings-trigger" title="长按 0.6s 打开设置">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <div id="hold-ring" class="hold-ring"></div>
+    </div>
+  </main>
+
+  <aside id="settings-drawer" class="settings-drawer hidden" role="dialog" aria-modal="true" aria-label="设置">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h2>osu! vkb 设置</h2>
+        <button id="close-settings" class="btn-close" type="button">完成</button>
+      </div>
+
+      <label class="field">
+        <span>WebSocket 地址</span>
+        <input id="ws-url-input" type="text" spellcheck="false" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>软件防抖 (ms，默认 0 关闭)</span>
+        <input id="debounce-input" type="number" min="0" max="50" step="0.5" value="0" />
+      </label>
+
+      <label class="toggle">
+        <input id="feedback-toggle" type="checkbox" checked />
+        <span>按键视觉反馈（关闭可减少重绘 / 纯黑省电）</span>
+      </label>
+
+      <label class="toggle">
+        <input id="wakelock-toggle" type="checkbox" checked />
+        <span>屏幕常亮 (Wake Lock)</span>
+      </label>
+
+      <div class="drawer-actions">
+        <button id="btn-reconnect" class="btn-primary" type="button">重连</button>
+        <button id="btn-fullscreen" class="btn-secondary" type="button">切换全屏</button>
+        <button id="btn-release" class="btn-secondary" type="button">强制释放按键</button>
+      </div>
+
+      <p class="hint">
+        全屏任意位置点击即交替触发 K1/K2，双指同时按住分别触发双键，第 3 指将被忽略。长按右上角齿轮 0.6 秒可再次打开本面板。
+      </p>
+    </div>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>

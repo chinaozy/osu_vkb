@@ -1,0 +1,18 @@
+[package]
+name = "osu-vkb-receiver"
+version = "0.1.0"
+edition = "2021"
+description = "Low-latency osu! std virtual 2-key keyboard receiver (uinput + TCP/UDP/WebSocket/USB-AOA)"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+ctrlc = "3.4"
+libc = "0.2"
+nusb = "0.1"
+tungstenite = "0.24"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
