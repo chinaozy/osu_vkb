@@ -9,6 +9,7 @@ import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Log
 
 class UsbAoaManager(
     private val context: Context,
@@ -16,25 +17,32 @@ class UsbAoaManager(
     private val onDetached: () -> Unit
 ) {
     companion object {
+        private const val TAG = "OsuVkbAoa"
         private const val ACTION_USB_PERMISSION = "com.osuvkb.client.USB_PERMISSION"
         private const val EXPECTED_MANUFACTURER = "osu_vkb"
         private const val EXPECTED_MODEL = "osu-vkb-receiver"
     }
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+    private val lock = Any()
     private var activePfd: ParcelFileDescriptor? = null
     private var registered = false
+
+    @Volatile
+    var enabled: Boolean = true
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             when (intent.action) {
                 ACTION_USB_PERMISSION -> {
+                    if (!enabled) return
                     val acc = getAccessoryFromIntent(intent) ?: return
                     if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                         openAccessory(acc)
                     }
                 }
                 UsbManager.ACTION_USB_ACCESSORY_ATTACHED -> {
+                    if (!enabled) return
                     val acc = getAccessoryFromIntent(intent) ?: return
                     if (isMatchingAccessory(acc)) {
                         ensurePermissionAndOpen(acc)
@@ -42,7 +50,9 @@ class UsbAoaManager(
                 }
                 UsbManager.ACTION_USB_ACCESSORY_DETACHED -> {
                     closeCurrent()
-                    onDetached()
+                    if (enabled) {
+                        onDetached()
+                    }
                 }
             }
         }
@@ -77,20 +87,28 @@ class UsbAoaManager(
     }
 
     fun probeConnectedAccessories(): Boolean {
-        val list = usbManager.accessoryList ?: return false
-        val target = list.firstOrNull { isMatchingAccessory(it) } ?: list.firstOrNull() ?: return false
-        ensurePermissionAndOpen(target)
-        return true
+        if (!enabled) return false
+        synchronized(lock) {
+            val list = usbManager.accessoryList ?: return false
+            val target = list.firstOrNull { isMatchingAccessory(it) } ?: list.firstOrNull() ?: return false
+            Log.i(TAG, "Probing accessory: ${target.manufacturer}/${target.model}")
+            ensurePermissionAndOpen(target)
+            return true
+        }
     }
 
     fun handleIntent(intent: Intent?): Boolean {
+        if (!enabled) return false
         if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
-            val acc = getAccessoryFromIntent(intent)
-            if (acc != null && isMatchingAccessory(acc)) {
-                ensurePermissionAndOpen(acc)
-                return true
+            synchronized(lock) {
+                val acc = getAccessoryFromIntent(intent)
+                if (acc != null && isMatchingAccessory(acc)) {
+                    Log.i(TAG, "Handling USB_ACCESSORY_ATTACHED intent")
+                    ensurePermissionAndOpen(acc)
+                    return true
+                }
+                return probeConnectedAccessories()
             }
-            return probeConnectedAccessories()
         }
         return false
     }
@@ -99,6 +117,7 @@ class UsbAoaManager(
         if (usbManager.hasPermission(acc)) {
             openAccessory(acc)
         } else {
+            Log.i(TAG, "Requesting USB accessory permission")
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_MUTABLE
             } else {
@@ -116,11 +135,21 @@ class UsbAoaManager(
 
     private fun openAccessory(acc: UsbAccessory) {
         closeCurrent()
-        val pfd = usbManager.openAccessory(acc) ?: return
+        val pfd = try {
+            usbManager.openAccessory(acc)
+        } catch (t: Throwable) {
+            Log.w(TAG, "openAccessory threw: ${t.message}")
+            null
+        }
+        if (pfd == null) {
+            Log.w(TAG, "openAccessory returned null (busy or disconnected)")
+            return
+        }
         activePfd = pfd
         // Detach fd so C++ NativeEngine owns closing it cleanly on disconnect
         val fd = pfd.detachFd()
         activePfd = null
+        Log.i(TAG, "openAccessory succeeded fd=$fd")
         onAttachedFd(fd)
     }
 

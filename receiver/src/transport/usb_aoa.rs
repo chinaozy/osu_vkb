@@ -84,6 +84,20 @@ fn poll_out_queue(
     None
 }
 
+fn has_hid_keyboard_interface(dev: &Device) -> bool {
+    let Ok(cfg) = dev.active_configuration() else {
+        return false;
+    };
+    for iface in cfg.interfaces() {
+        for alt in iface.alt_settings() {
+            if alt.class() == 0x03 && alt.subclass() == 0x01 && alt.protocol() == 0x01 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn is_aoa_device(info: &DeviceInfo) -> bool {
     info.vendor_id() == GOOGLE_VID
         && matches!(
@@ -147,13 +161,16 @@ fn try_switch_to_aoa(dev: &Device) -> Result<(), String> {
     Ok(())
 }
 
-fn find_bulk_endpoints(dev: &Device) -> Option<(u8, u8)> {
+fn find_bulk_endpoints(dev: &Device) -> Option<(u8, u8, u8)> {
     let cfg = dev.active_configuration().ok()?;
+    let mut fallback: Option<(u8, u8, u8)> = None;
     for iface in cfg.interfaces() {
-        if iface.interface_number() != 0 {
-            continue;
-        }
+        let iface_num = iface.interface_number();
         if let Some(alt) = iface.alt_settings().next() {
+            // Standard Android Open Accessory Bulk interface is Vendor Specific (0xFF/0xFF/0x00)
+            // Distinct from ADB (0xFF/0x42/0x01) and HID (0x03/0x01/0x01)
+            let is_aoa_class =
+                alt.class() == 0xFF && alt.subclass() == 0xFF && alt.protocol() == 0x00;
             let mut ep_in = None;
             let mut ep_out = None;
             for ep in alt.endpoints() {
@@ -166,11 +183,16 @@ fn find_bulk_endpoints(dev: &Device) -> Option<(u8, u8)> {
                 }
             }
             if let (Some(i), Some(o)) = (ep_in, ep_out) {
-                return Some((i, o));
+                if is_aoa_class {
+                    return Some((iface_num, i, o));
+                }
+                if iface_num == 0 && fallback.is_none() {
+                    fallback = Some((iface_num, i, o));
+                }
             }
         }
     }
-    None
+    fallback
 }
 
 fn run_aoa_session(
@@ -186,28 +208,26 @@ fn run_aoa_session(
         }
     };
 
-    let (ep_in, ep_out) = match find_bulk_endpoints(&dev) {
+    let (iface_num, ep_in, ep_out) = match find_bulk_endpoints(&dev) {
         Some(eps) => eps,
         None => {
-            eprintln!("[usb-aoa] missing bulk IN/OUT endpoints on interface 0");
+            eprintln!("[usb-aoa] missing AOA bulk IN/OUT endpoints");
             return;
         }
     };
 
-    let iface = match dev.claim_interface(0) {
+    let iface = match dev.claim_interface(iface_num) {
         Ok(i) => i,
         Err(e) => {
-            eprintln!("[usb-aoa] failed to claim interface 0: {e}");
+            eprintln!("[usb-aoa] failed to claim interface {iface_num}: {e}");
             return;
         }
     };
 
     eprintln!(
-        "[usb-aoa] connected {:04x}:{:04x} (ep_in=0x{:02x}, ep_out=0x{:02x})",
+        "[usb-aoa] connected {:04x}:{:04x} (iface={iface_num}, ep_in=0x{ep_in:02x}, ep_out=0x{ep_out:02x})",
         info.vendor_id(),
-        info.product_id(),
-        ep_in,
-        ep_out
+        info.product_id()
     );
 
     let mut in_queue = iface.bulk_in_queue(ep_in);
@@ -280,7 +300,9 @@ pub fn spawn_usb_aoa_daemon(
             if let Some(aoa_dev) = devices.iter().find(|d| is_aoa_device(d)) {
                 run_aoa_session(aoa_dev, &dispatcher, &running);
                 probed_non_aoa.clear();
-                thread::sleep(Duration::from_millis(300));
+                // Allow time for phone-side mode switches (e.g. AOA -> Root HID) to finish binding
+                // all USB functions before auto-switch probes the re-enumerated device.
+                thread::sleep(Duration::from_millis(1500));
                 continue;
             }
 
@@ -295,6 +317,14 @@ pub fn spawn_usb_aoa_daemon(
                     }
                     probed_non_aoa.insert(key);
                     if let Ok(opened) = dev.open() {
+                        if has_hid_keyboard_interface(&opened) {
+                            eprintln!(
+                                "[usb-aoa] skipping {:04x}:{:04x}: Root HID keyboard interface active",
+                                dev.vendor_id(),
+                                dev.product_id()
+                            );
+                            continue;
+                        }
                         match try_switch_to_aoa(&opened) {
                             Ok(()) => {
                                 eprintln!(

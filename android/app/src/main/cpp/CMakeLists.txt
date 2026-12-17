@@ -13,3 +13,14 @@ target_compile_options(osuvkb PRIVATE -O3 -Wall -Wextra)
 
 find_library(log-lib log)
 target_link_libraries(osuvkb ${log-lib})
+
+add_executable(osuvkb_hid_helper
+    hid_helper.cpp
+)
+set_target_properties(osuvkb_hid_helper PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "libosuvkb_hid_helper"
+    SUFFIX ".so"
+)
+target_compile_options(osuvkb_hid_helper PRIVATE -O3 -Wall -Wextra -fPIE)
+target_link_options(osuvkb_hid_helper PRIVATE -pie)

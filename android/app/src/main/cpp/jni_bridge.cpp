@@ -67,9 +67,42 @@ Java_com_osuvkb_client_NativeEngine_nativeAttachUsbFd(
     return engine().attach_usb_fd(fd) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_osuvkb_client_NativeEngine_nativeOpenHidDevice(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring dev_path,
+    jstring helper_path,
+    jstring udc_state_path) {
+    const char* raw_dev = env->GetStringUTFChars(dev_path, nullptr);
+    const char* raw_helper = helper_path ? env->GetStringUTFChars(helper_path, nullptr) : nullptr;
+    const char* raw_udc = udc_state_path ? env->GetStringUTFChars(udc_state_path, nullptr) : nullptr;
+    std::string dev_str = raw_dev ? raw_dev : "";
+    std::string helper_str = raw_helper ? raw_helper : "";
+    std::string udc_str = raw_udc ? raw_udc : "";
+    if (raw_dev) env->ReleaseStringUTFChars(dev_path, raw_dev);
+    if (raw_helper) env->ReleaseStringUTFChars(helper_path, raw_helper);
+    if (raw_udc) env->ReleaseStringUTFChars(udc_state_path, raw_udc);
+    return engine().open_hid_device(dev_str, helper_str, udc_str) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_osuvkb_client_NativeEngine_nativeSetHidKeys(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jint k1_usage,
+    jint k2_usage) {
+    engine().set_hid_keys(static_cast<uint8_t>(k1_usage), static_cast<uint8_t>(k2_usage));
+}
+
 JNIEXPORT void JNICALL
 Java_com_osuvkb_client_NativeEngine_nativeDisconnect(JNIEnv* /*env*/, jobject /*thiz*/) {
     engine().disconnect();
+}
+
+JNIEXPORT void JNICALL
+Java_com_osuvkb_client_NativeEngine_nativeDisconnectQuiet(JNIEnv* /*env*/, jobject /*thiz*/) {
+    engine().disconnect_quiet();
 }
 
 JNIEXPORT void JNICALL

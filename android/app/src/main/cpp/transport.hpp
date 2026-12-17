@@ -15,6 +15,7 @@ enum class TransportMode : int32_t {
     Tcp = 1,
     Udp = 2,
     UsbAoa = 3,
+    RootHid = 4,
 };
 
 struct QueuedItem {
@@ -70,11 +71,14 @@ public:
     bool connect_tcp(const std::string& host, int32_t port);
     bool connect_udp(const std::string& host, int32_t port);
     bool attach_usb_fd(int32_t fd);
+    bool open_hid_device(const std::string& dev_path, const std::string& helper_path, const std::string& udc_state_path);
+    void set_hid_keys(uint8_t k1_usage, uint8_t k2_usage);
     void disconnect();
+    void disconnect_quiet();
 
     /**
      * Fills out[6]:
-     * [0] mode (0=Disconnected, 1=TCP, 2=UDP, 3=USB)
+     * [0] mode (0=Disconnected, 1=TCP, 2=UDP, 3=USB, 4=RootHID)
      * [1] connected (0/1)
      * [2] last_rtt_us (-1 if unknown)
      * [3] last_touch_to_send_us
@@ -85,7 +89,7 @@ public:
 
 private:
     void enqueue_frame(MsgType msg_type, uint8_t mask, uint64_t now_ns);
-    void start_workers(TransportMode mode, int fd);
+    void start_workers(TransportMode mode, int fd, int helper_pid = -1);
     void stop_workers();
     void sender_loop();
     void receiver_loop();
@@ -95,12 +99,17 @@ private:
 
     int event_fd_ = -1;
     std::atomic<int> io_fd_{-1};
+    std::atomic<int> udc_state_fd_{-1};
+    std::atomic<int> helper_pid_{-1};
     std::atomic<bool> workers_running_{false};
     std::atomic<bool> connected_{false};
     std::atomic<int32_t> mode_{static_cast<int32_t>(TransportMode::Disconnected)};
     std::atomic<uint32_t> seq_{0};
+    std::atomic<uint8_t> hid_k1_usage_{0x1D}; // HID Usage Z
+    std::atomic<uint8_t> hid_k2_usage_{0x1B}; // HID Usage X
 
     std::atomic<int64_t> last_rtt_us_{-1};
+    std::atomic<uint64_t> last_pong_ns_{0};
     std::atomic<int64_t> last_send_latency_us_{0};
     std::atomic<int64_t> total_presses_{0};
     std::atomic<int64_t> tx_frames_{0};
